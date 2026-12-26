@@ -2,10 +2,27 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
-const field = "w-full rounded border border-gray-400 bg-transparent px-3 py-2";
-const button = "rounded bg-orange-600 px-4 py-2 font-medium text-white disabled:opacity-50";
+const field = "w-full rounded-xl border border-gray-500/50 bg-transparent px-4 py-2 focus:border-orange-500 focus:outline-none";
+const button = "rounded-xl bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-500 disabled:opacity-50";
+const chip = "rounded-full border border-gray-500/50 px-3 py-1 text-sm hover:border-orange-500 disabled:opacity-50";
+
+const SUGGESTIONS = ["Something spicy under ₹300", "A light veg lunch in 40 minutes", "Dessert under ₹150, no nuts", "kuch teekha khana hai"];
+const TOOL_LABELS: Record<string, string> = {
+  search_restaurants: "Searching restaurants", get_menu: "Reading the menu", add_to_cart: "Updating your cart",
+  view_cart: "Checking your cart", preview_order: "Preparing your preview", place_order: "Placing your order",
+  track_order: "Tracking your order", cancel_order: "Cancelling your order",
+};
+
+type Preview = {
+  restaurant_name: string; items: { dish_id: string; name: string; quantity: number; line_total: number }[];
+  total: number; address: string; eta_minutes: number; warnings: string[];
+};
+const asPreview = (p: unknown) => {
+  const part = p as { toolName?: string; output?: { structuredContent?: Preview } };
+  return part.toolName === "preview_order" ? part.output?.structuredContent : undefined;
+};
 
 export default function Home() {
   const [token, setToken] = useState<string | null>(null);
@@ -87,9 +104,20 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
     else if (res.ok) setCart(await res.json());
   }, [token, logout]);
 
-  // Refresh after every finished tool call so the panel updates live.
-  const toolsDone = messages.flatMap((m) => m.parts).filter((p) => "state" in p && p.state === "output-available").length;
-  useEffect(() => { void refresh(); }, [toolsDone, status === "ready"]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Reload the cart only when it can have changed.
+  const cartChanges = messages.flatMap((m) => m.parts).filter(
+    (p) => p.type === "dynamic-tool" && p.state === "output-available" && ["add_to_cart", "place_order"].includes(p.toolName),
+  ).length;
+  useEffect(() => { void refresh(); }, [refresh, cartChanges]);
+
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, status]);
+
+  function ask(text: string) {
+    if (busy) return;
+    speechSynthesis.cancel();
+    void sendMessage({ text });
+  }
 
   const [listening, setListening] = useState(false);
   const [speak, setSpeak] = useState(false);
@@ -116,7 +144,11 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
     const said = messages.findLast((m) => m.role === "user")?.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ") ?? "";
     const voiceLang = /[\u0900-\u097F]|\b(hai|nahi|haan|chahiye|karo|kar do|dikhao|mujhe|kuch|khana)\b/i.test(said) ? "hi-IN" : "en-IN";
     const utterance = new SpeechSynthesisUtterance(
-      last.parts.map((p) => (p.type === "text" ? p.text.replaceAll("**", "") : "")).join(" "),
+      last.parts.map((p) => {
+        if (p.type === "text") return p.text.replaceAll("**", "");
+        const preview = asPreview(p);
+        return preview ? `Total ${preview.total} rupees, arriving in ${preview.eta_minutes} minutes. Say yes to order.` : "";
+      }).join(" "),
     );
     utterance.lang = voiceLang;
     utterance.voice = speechSynthesis.getVoices().find((v) => v.lang === voiceLang) ?? null;
@@ -144,25 +176,63 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
             <button onClick={logout} className="text-sm underline">Log out</button>
           </div>
         </header>
-        <div className="flex-1 space-y-3 overflow-y-auto">
-          {messages.map((m) => (
-            <div key={m.id} className={m.role === "user" ? "text-right" : ""}>
+        <div className="flex-1 space-y-4 overflow-y-auto pr-1">
+          {!messages.length && (
+            <div className="mt-10 text-center">
+              <p className="text-4xl">🍛</p>
+              <p className="mt-2 text-lg font-semibold">What would you like to eat?</p>
+              <p className="text-sm text-gray-500">Type or speak. I always check with you before ordering.</p>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {SUGGESTIONS.map((t) => <button key={t} onClick={() => ask(t)} className={chip}>{t}</button>)}
+              </div>
+            </div>
+          )}
+          {messages.map((m, index) => (
+            <div key={m.id} className={`flex flex-col gap-2 ${m.role === "user" ? "items-end" : "items-start"}`}>
               {m.parts.map((p, i) => {
-                if (p.type === "text") return <p key={i} className="whitespace-pre-wrap">{p.text.replaceAll("**", "")}</p>;
-                if (p.type === "dynamic-tool") {
+                if (p.type === "text" && p.text) {
                   return (
-                    <details key={i} className="text-xs text-gray-500">
-                      <summary>🔧 {p.toolName} · {p.state === "output-available" ? "done" : p.state === "output-error" ? "failed" : "running"}</summary>
-                      <pre className="overflow-x-auto">{JSON.stringify({ input: p.input, output: "output" in p ? p.output : undefined }, null, 1)}</pre>
-                    </details>
+                    <p key={i} className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2 ${m.role === "user" ? "bg-orange-600 text-white" : "bg-gray-500/15"}`}>
+                      {p.text.replaceAll("**", "")}
+                    </p>
                   );
                 }
-                return null;
+                if (p.type !== "dynamic-tool") return null;
+                const preview = asPreview(p);
+                const latest = index === messages.length - 1;
+                return (
+                  <div key={i} className="w-full max-w-md">
+                    <details className="text-xs text-gray-500">
+                      <summary className="cursor-pointer">
+                        {p.state === "output-available" ? "✓" : p.state === "output-error" ? "✕" : "…"} {TOOL_LABELS[p.toolName] ?? p.toolName}
+                      </summary>
+                      <pre className="overflow-x-auto">{JSON.stringify({ tool: p.toolName, input: p.input, output: "output" in p ? p.output : undefined }, null, 1)}</pre>
+                    </details>
+                    {preview && (
+                      <div className="mt-2 rounded-2xl border border-orange-500/60 p-4">
+                        <p className="font-semibold">Order preview · {preview.restaurant_name}</p>
+                        {preview.items.map((item) => (
+                          <p key={item.dish_id} className="flex justify-between gap-2"><span>{item.quantity} × {item.name}</span><span>₹{item.line_total}</span></p>
+                        ))}
+                        <p className="mt-2 flex justify-between border-t border-gray-500/40 pt-2 font-bold"><span>Total</span><span>₹{preview.total}</span></p>
+                        <p className="text-sm text-gray-500">About {preview.eta_minutes} min · {preview.address}</p>
+                        {preview.warnings.map((w) => <p key={w} className="text-sm text-amber-500">{w}</p>)}
+                        {latest && (
+                          <div className="mt-3 flex gap-2">
+                            <button onClick={() => ask("Yes, place it")} disabled={busy} className={button}>Yes, order</button>
+                            <button onClick={() => ask("No, don't order yet")} disabled={busy} className={chip}>Not yet</button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
               })}
             </div>
           ))}
-          {status === "submitted" && <p className="text-gray-500">Thinking…</p>}
+          {status === "submitted" && <p className="animate-pulse text-gray-500">Genie is thinking…</p>}
           {error && <p role="alert" className="text-red-500">{error.message}</p>}
+          <div ref={end} />
         </div>
         <form onSubmit={send} className="flex gap-2 pt-2">
           <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Something spicy under ₹300…" className={field} />
@@ -178,9 +248,9 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
           <button disabled={busy} className={button}>Send</button>
         </form>
       </section>
-      <aside className="rounded border border-gray-400 p-3 md:w-72">
-        <h2 className="font-bold">Cart</h2>
-        {!cart?.items.length ? <p className="text-gray-500">Empty</p> : (
+      <aside className="max-h-48 overflow-y-auto rounded-2xl border border-gray-500/50 p-4 md:max-h-none md:w-72">
+        <h2 className="font-bold">🛒 Your cart</h2>
+        {!cart?.items.length ? <p className="text-sm text-gray-500">Nothing here yet. Ask Genie for a dish.</p> : (
           <>
             <p className="text-sm text-gray-500">{cart.restaurant_name}</p>
             {cart.items.map((i) => (
@@ -188,6 +258,7 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
             ))}
             <p className="mt-2 flex justify-between border-t pt-2 font-bold"><span>Total</span><span>₹{cart.total}</span></p>
             {cart.warnings.map((w) => <p key={w} className="text-sm text-amber-500">{w}</p>)}
+            <button onClick={() => ask("Preview my order")} disabled={busy} className={`${button} mt-3 w-full`}>Review order</button>
           </>
         )}
       </aside>
