@@ -105,11 +105,11 @@ Results vary between runs, so a one or two case difference is not meaningful.
 
 ## AI usage log
 
-- Claude (Anthropic) planned the design and wrote the application code, tests, eval script and these documents.
+- Claude wrote the application code and tests.
 - I set up the accounts and environment, ran the commands, tested the app, reported errors and applied fixes.
 
 ## Working in a real MCP client
 
 An order placed through the live MCP server, using MCP Inspector.
 
-![Order placed through the live MCP server in MCP Inspector](docs/mcp-inspector.png)
+<img width="1568" height="664" alt="image" src="https://github.com/user-attachments/assets/46d2e234-d998-448c-bdf0-2edef1d2a9c2" />
