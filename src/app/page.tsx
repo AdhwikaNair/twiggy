@@ -91,6 +91,42 @@ type Recognition = {
   onerror: (e: { error: string }) => void;
 };
 
+const STAGES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+
+function Tracker({ orderId, token }: { orderId: string; token: string }) {
+  const [state, setState] = useState("PLACED");
+  useEffect(() => {
+    const abort = new AbortController();
+    (async () => {
+      // fetch instead of EventSource, so the token can go in a header
+      const res = await fetch(`/api/orders/${orderId}/stream`, { headers: { Authorization: `Bearer ${token}` }, signal: abort.signal });
+      if (!res.ok || !res.body) return;
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        const events = (buffer + value).split("\n\n");
+        buffer = events.pop() ?? "";
+        for (const e of events) setState(JSON.parse(e.slice(6)).status);
+      }
+    })().catch(() => {});
+    return () => abort.abort();
+  }, [orderId, token]);
+
+  const at = STAGES.indexOf(state);
+  return (
+    <div className="mt-2 rounded-2xl border border-green-500/60 p-4" aria-live="polite">
+      <p className="font-semibold">{state === "CANCELLED" ? "Order cancelled" : "Live order status"}</p>
+      {state !== "CANCELLED" && STAGES.map((s, i) => (
+        <p key={s} className={i <= at ? "text-green-500" : "text-gray-500"}>
+          {i < at ? "✓" : i === at ? "●" : "○"} {s.replaceAll("_", " ").toLowerCase()}
+        </p>
+      ))}
+    </div>
+  );
+}
+
 function Chat({ token, logout }: { token: string; logout: () => void }) {
   const [input, setInput] = useState("");
   const [cart, setCart] = useState<Cart | null>(null);
@@ -109,6 +145,14 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
     (p) => p.type === "dynamic-tool" && p.state === "output-available" && ["add_to_cart", "place_order"].includes(p.toolName),
   ).length;
   useEffect(() => { void refresh(); }, [refresh, cartChanges]);
+
+  const [usual, setUsual] = useState<{ name: string; restaurant_name: string; price: number } | null>(null);
+  useEffect(() => {
+    fetch("/api/usual", { headers: { Authorization: `Bearer ${token}` } })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setUsual(d?.usual ?? null))
+      .catch(() => {});
+  }, [token]);
 
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, status]);
@@ -183,6 +227,11 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
               <p className="mt-2 text-lg font-semibold">What would you like to eat?</p>
               <p className="text-sm text-gray-500">Type or speak. I always check with you before ordering.</p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {usual && (
+                  <button onClick={() => ask("Order my usual")} className={`${chip} border-orange-500`}>
+                    ⭐ Your usual: {usual.name} from {usual.restaurant_name} (₹{usual.price})
+                  </button>
+                )}
                 {SUGGESTIONS.map((t) => <button key={t} onClick={() => ask(t)} className={chip}>{t}</button>)}
               </div>
             </div>
@@ -208,6 +257,10 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
                       </summary>
                       <pre className="overflow-x-auto">{JSON.stringify({ tool: p.toolName, input: p.input, output: "output" in p ? p.output : undefined }, null, 1)}</pre>
                     </details>
+                    {p.toolName === "place_order" && (() => {
+                      const id = (p.output as { structuredContent?: { order_id: string } } | undefined)?.structuredContent?.order_id;
+                      return id ? <Tracker orderId={id} token={token} /> : null;
+                    })()}
                     {preview && (
                       <div className="mt-2 rounded-2xl border border-orange-500/60 p-4">
                         <p className="font-semibold">Order preview · {preview.restaurant_name}</p>

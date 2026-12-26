@@ -84,8 +84,8 @@ Results vary between runs, so a one or two case difference is not meaningful.
 | M5 Guardrails in code | Done for profile diet and allergens (see limitations) |
 | M6 Evals | Script done; see results |
 | G1 Streaming and tool trace | Done |
-| G2 Preference memory | Not built |
-| G3 Live order tracking in chat | Not built (`track_order` on request) |
+| G2 Preference memory | Done: suggests your most-ordered dish, if still safe and open |
+| G3 Live order tracking in chat | Done: server-sent events |
 | Bonus: voice ordering | Done (Chrome or Edge; EN / Hindi switch; spoken replies) |
 | Bonus: Hinglish | Done |
 | Bonus: group orders, time or weather suggestions | Not built |

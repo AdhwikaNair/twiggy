@@ -211,3 +211,20 @@ export async function cancelOrder(user: User, orderId: string) {
   const [updated] = await db.update(orders).set({ cancelledAt: new Date() }).where(eq(orders.id, order.id)).returning();
   return toOrder(updated);
 }
+
+/** The dish this user orders most, if it is still safe and available. Cancelled orders don't count. */
+export async function usualOrder(user: User) {
+  const past = await db.select().from(orders).where(and(eq(orders.userId, user.id), isNull(orders.cancelledAt)));
+  const counts = new Map<string, number>();
+  for (const line of past.flatMap((o) => o.items)) counts.set(line.dishId, (counts.get(line.dishId) ?? 0) + 1);
+  for (const [dishId, times] of [...counts].sort((a, b) => b[1] - a[1])) {
+    const [row] = await db.select().from(dishes)
+      .innerJoin(restaurants, eq(dishes.restaurantId, restaurants.id))
+      .where(eq(dishes.id, dishId));
+    if (!row) continue;
+    const { dishes: d, restaurants: r } = row;
+    if (violations(user, d).length || !sameCity(user, r) || !isOpenNow(r)) continue;
+    return { dish_id: d.id, name: d.name, restaurant_name: r.name, price: d.price, times };
+  }
+  return null;
+}
