@@ -54,10 +54,10 @@ export async function searchRestaurants(user: User, f: SearchFilters) {
   }
 
   return {
-    restaurants: [...found.values()].sort((a, b) => b.r.rating - a.r.rating).slice(0, 8)
+    restaurants: [...found.values()].sort((a, b) => b.r.rating - a.r.rating).slice(0, 5)
       .map(({ r, matches }) => ({
         restaurant_id: r.id, name: r.name, cuisine: r.cuisine, rating: r.rating,
-        dishes: matches.sort((a, b) => b.rating - a.rating).slice(0, 5),
+        dishes: matches.sort((a, b) => b.rating - a.rating).slice(0, 3),
       })),
   };
 }

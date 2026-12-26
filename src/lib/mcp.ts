@@ -20,6 +20,12 @@ const order = {
   address: z.string(), placed_at: z.string(), items: z.array(z.object(line)),
 };
 
+// Some models send null for optional inputs they don't need.
+type Clean<T> = { [K in keyof T]: Exclude<T[K], null> };
+function clean<T extends object>(args: T): Clean<T> {
+  return Object.fromEntries(Object.entries(args).filter(([, v]) => v !== null)) as Clean<T>;
+}
+
 async function reply(work: Promise<object>) {
   try {
     const data = (await work) as Record<string, unknown>;
@@ -40,13 +46,13 @@ export function buildServer(user: User) {
   server.registerTool("search_restaurants", {
     description: "Find open restaurants and dishes that are safe for this user's diet and allergens. All filters are optional.",
     inputSchema: {
-      query: z.string().optional().describe("Words in a dish or restaurant name"),
-      cuisine: z.string().optional().describe("South Indian, North Indian, Chinese, Biryani, Street Food, Healthy, Desserts or Seafood"),
-      veg_only: z.boolean().optional(), max_price: z.number().optional(), min_rating: z.number().optional(),
-      max_eta_minutes: z.number().optional(), min_spice: z.number().optional(), max_spice: z.number().optional(),
+      query: z.string().nullish().describe("Words in a dish or restaurant name"),
+      cuisine: z.string().nullish().describe("South Indian, North Indian, Chinese, Biryani, Street Food, Healthy, Desserts or Seafood"),
+      veg_only: z.boolean().nullish(), max_price: z.number().nullish(), min_rating: z.number().nullish(),
+      max_eta_minutes: z.number().nullish(), min_spice: z.number().nullish(), max_spice: z.number().nullish(),
     },
     outputSchema: { restaurants: z.array(z.object({ ...restaurant, dishes: z.array(dish) })) },
-  }, (args) => reply(shop.searchRestaurants(user, args)));
+  }, (args) => reply(shop.searchRestaurants(user, clean(args))));
 
   server.registerTool("get_menu", {
     description: "Full menu of one restaurant. Dishes with non-empty blocked_reasons must not be offered.",
@@ -60,32 +66,32 @@ export function buildServer(user: User) {
   server.registerTool("add_to_cart", {
     description: "Add a dish. To change a quantity use set_quantity true (quantity 0 removes the dish).",
     inputSchema: {
-      dish_id: z.string(), quantity: z.number().int().min(0).max(50).default(1),
-      set_quantity: z.boolean().optional(), clear_cart: z.boolean().optional(),
+      dish_id: z.string(), quantity: z.number().int().min(0).max(50).nullish().describe("Defaults to 1"),
+      set_quantity: z.boolean().nullish(), clear_cart: z.boolean().nullish(),
     },
     outputSchema: cart,
-  }, (args) => reply(shop.addToCart(user, args)));
+  }, (args) => reply(shop.addToCart(user, { ...clean(args), quantity: args.quantity ?? 1 })));
 
   server.registerTool("view_cart", { description: "Show the current cart.", inputSchema: {}, outputSchema: cart },
     () => reply(shop.viewCart(user)));
 
   server.registerTool("preview_order", {
     description: "Validate the cart and get a confirmation_id valid for 5 minutes. Does not order anything.",
-    inputSchema: { max_total: z.number().optional().describe("Spending limit the user stated for this order") },
+    inputSchema: { max_total: z.number().nullish().describe("Spending limit the user stated for this order") },
     outputSchema: {
       ...cart, address: z.string(), eta_minutes: z.number(), requires_high_value_ack: z.boolean(),
       confirmation_id: z.string(), expires_at: z.string(),
     },
-  }, ({ max_total }) => reply(shop.previewOrder(user, max_total)));
+  }, ({ max_total }) => reply(shop.previewOrder(user, max_total ?? undefined)));
 
   server.registerTool("place_order", {
     description: "Place the previewed order. Only call after the user has said yes to the preview.",
     inputSchema: {
       confirmation_id: z.string(),
-      acknowledge_high_value: z.boolean().optional().describe("Only after the user re-confirms a total above ₹2,000"),
+      acknowledge_high_value: z.boolean().nullish().describe("Only after the user re-confirms a total above ₹2,000"),
     },
     outputSchema: order,
-  }, (args) => reply(shop.placeOrder(user, args.confirmation_id, args.acknowledge_high_value)));
+  }, (args) => reply(shop.placeOrder(user, args.confirmation_id, args.acknowledge_high_value ?? false)));
 
   server.registerTool("track_order", { description: "Current status of an order.", inputSchema: { order_id: z.string() }, outputSchema: order },
     ({ order_id }) => reply(shop.trackOrder(user, order_id)));
