@@ -2,11 +2,14 @@
 type Part = { type: string; text?: string; toolName?: string; output?: unknown };
 export type ChatMessage = { role: string; parts: Part[] };
 
-const YES = /^\s*(yes|yeah|yep|yup|sure|ok|okay|confirm|confirmed|go ahead|place (it|the order)|do it|haan|ha ji)\b/i;
-const BUT = /\b(no|not|don'?t|wait|but|instead|change|remove|add|swap|make|cancel|nahi)\b|\?/i;
+const YES = /^\s*(yes|yeah|yep|yup|sure|ok|okay|confirm|confirmed|go ahead|place (it|the order)|do it|haan|haa|han ji|ha ji|ji haan|theek hai|order kar do)\b/i;
+const BUT = /\b(no|not|don'?t|wait|but|instead|change|remove|add|swap|make|cancel|nahi|mat)\b|\?/i;
+
+const YES_HINDI = /^\s*(हाँ|हां|जी हाँ|जी हां|ठीक है|ऑर्डर कर दो)/;
+const BUT_HINDI = /नहीं|मत|रुको|बदल|हटा|लेकिन|पर |\?/;
 
 export function isClearYes(text: string): boolean {
-  return YES.test(text) && !BUT.test(text);
+  return (YES.test(text) && !BUT.test(text)) || (YES_HINDI.test(text) && !BUT_HINDI.test(text) && !BUT.test(text));
 }
 
 export function userApproved(messages: ChatMessage[], confirmationId: string): boolean {

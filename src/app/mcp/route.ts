@@ -7,9 +7,13 @@ export async function POST(req: Request) {
   if (!user) {
     return Response.json({ error: "Missing or invalid bearer token" }, { status: 401, headers: { "WWW-Authenticate": "Bearer" } });
   }
+  // Extra restrictions from the caller. They can only narrow what is allowed, never widen it.
+  const extra = req.headers.get("x-avoid-allergens")?.split(",").filter(Boolean) ?? [];
+  const scoped = { ...user, allergens: [...new Set([...user.allergens, ...extra])] };
+
   // Stateless: a new server per request, so nothing is shared between users.
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-  await buildServer(user).connect(transport);
+  await buildServer(scoped).connect(transport);
   return transport.handleRequest(req);
 }
 

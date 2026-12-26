@@ -67,6 +67,13 @@ function Auth({ onToken }: { onToken: (t: string) => void }) {
 
 type Cart = { restaurant_name: string | null; total: number; warnings: string[]; items: { dish_id: string; name: string; quantity: number; line_total: number }[] };
 
+type Recognition = {
+  lang: string; start: () => void;
+  onresult: (e: { results: { 0: { transcript: string } }[] }) => void;
+  onend: () => void;
+  onerror: (e: { error: string }) => void;
+};
+
 function Chat({ token, logout }: { token: string; logout: () => void }) {
   const [input, setInput] = useState("");
   const [cart, setCart] = useState<Cart | null>(null);
@@ -84,9 +91,43 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
   const toolsDone = messages.flatMap((m) => m.parts).filter((p) => "state" in p && p.state === "output-available").length;
   useEffect(() => { void refresh(); }, [toolsDone, status === "ready"]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const [listening, setListening] = useState(false);
+  const [speak, setSpeak] = useState(false);
+  const [lang, setLang] = useState<"en-IN" | "hi-IN">("en-IN");
+
+  function listen() {
+    const w = window as unknown as Record<string, new () => Recognition>;
+    const Speech = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!Speech) return alert("Voice input needs Chrome or Edge");
+    speechSynthesis.cancel(); // stop reading before we start listening
+    const rec = new Speech();
+    rec.lang = lang;
+    rec.onresult = (e) => void sendMessage({ text: e.results[0][0].transcript });
+    rec.onend = () => setListening(false);
+    rec.onerror = (e) => alert(`Voice error: ${e.error}`);
+    setListening(true);
+    rec.start();
+  }
+
+  // Read the finished reply aloud when the toggle is on.
+  useEffect(() => {
+    const last = messages.at(-1);
+    if (!speak || status !== "ready" || last?.role !== "assistant") return;
+    const said = messages.findLast((m) => m.role === "user")?.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ") ?? "";
+    const voiceLang = /[\u0900-\u097F]|\b(hai|nahi|haan|chahiye|karo|kar do|dikhao|mujhe|kuch|khana)\b/i.test(said) ? "hi-IN" : "en-IN";
+    const utterance = new SpeechSynthesisUtterance(
+      last.parts.map((p) => (p.type === "text" ? p.text.replaceAll("**", "") : "")).join(" "),
+    );
+    utterance.lang = voiceLang;
+    utterance.voice = speechSynthesis.getVoices().find((v) => v.lang === voiceLang) ?? null;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(utterance);
+  }, [status]); // eslint-disable-line react-hooks/exhaustive-deps
+
   function send(e: FormEvent) {
     e.preventDefault();
     if (!input.trim() || busy) return;
+    speechSynthesis.cancel();
     void sendMessage({ text: input });
     setInput("");
   }
@@ -96,7 +137,12 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
       <section className="flex min-h-0 flex-1 flex-col">
         <header className="flex justify-between pb-2">
           <h1 className="text-xl font-bold">Twiggy Genie</h1>
-          <button onClick={logout} className="text-sm underline">Log out</button>
+          <div className="flex gap-3">
+            <button onClick={() => { setSpeak(!speak); speechSynthesis.cancel(); }} className="text-sm underline">
+              Voice replies: {speak ? "on" : "off"}
+            </button>
+            <button onClick={logout} className="text-sm underline">Log out</button>
+          </div>
         </header>
         <div className="flex-1 space-y-3 overflow-y-auto">
           {messages.map((m) => (
@@ -120,6 +166,15 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
         </div>
         <form onSubmit={send} className="flex gap-2 pt-2">
           <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Something spicy under ₹300…" className={field} />
+          <button type="button" onClick={() => setLang(lang === "en-IN" ? "hi-IN" : "en-IN")} aria-label="Voice input language" className={field.replace("w-full", "")}>
+            {lang === "en-IN" ? "EN" : "हिं"}
+          </button>
+          <button type="button" onClick={() => speechSynthesis.cancel()} aria-label="Stop reading" className={field.replace("w-full", "")}>
+            ⏹
+          </button>
+          <button type="button" onClick={listen} disabled={busy || listening} aria-label="Speak your order" className={button}>
+            {listening ? "…" : "🎤"}
+          </button>
           <button disabled={busy} className={button}>Send</button>
         </form>
       </section>
