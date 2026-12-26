@@ -7,7 +7,9 @@ Order food from any MCP-capable assistant, or from Twiggy's own chat.
 
 ## Test login
 
-`demo@twiggy.test` / `TwiggyDemo123` (Bengaluru, vegetarian)
+`judge@twiggy.test` / `TwiggyDemo123` (Bengaluru, vegetarian)
+
+Vegetarian accounts never see egg or non-veg dishes. To see them, create an account with the `nonveg` diet.
 
 ## Get an MCP test token
 
@@ -70,7 +72,7 @@ Results vary between runs, so a one or two case difference is not meaningful.
 **Failures found while building**
 1. The model sent `cuisine: null` and the tool schema rejected the call. Optional inputs now accept null.
 2. Lowering the step limit to save model calls left case #12 with a blank reply. The last step now cannot call tools; #12 passed on the rerun.
-3. Genie sometimes answered English messages in Hinglish. The reply language is now chosen in code. This change was made after the eval runs above.
+3. Genie sometimes answered English messages in Hinglish. The reply language is now chosen in code. This change, preference memory and live tracking were added after the eval runs above, which have not been repeated since.
 4. The eval script read dataset fields with the wrong names and reported false diet violations. Fixed in the script; the agent was not at fault.
 
 ## Feature status
@@ -94,6 +96,7 @@ Results vary between runs, so a one or two case difference is not meaningful.
 
 - Allergens stated in chat are enforced in code for common phrasings in Genie only. External MCP clients rely on the saved profile.
 - A blank reply can still occur occasionally.
+- Optional tool inputs accept `null` (some models send it). MCP Inspector flags this as less portable for clients with stricter schema formats.
 - Voice quality depends on the voices installed in the browser or system.
 - `is_open` blocks orders. Opening hours are enforced only with `ENFORCE_OPEN_HOURS=true`.
 - A user's location is the average position of their city's restaurants, not a geocoded address.
@@ -104,3 +107,9 @@ Results vary between runs, so a one or two case difference is not meaningful.
 
 - Claude (Anthropic) planned the design and wrote the application code, tests, eval script and these documents.
 - I set up the accounts and environment, ran the commands, tested the app, reported errors and applied fixes.
+
+## Working in a real MCP client
+
+An order placed through the live MCP server, using MCP Inspector.
+
+![Order placed through the live MCP server in MCP Inspector](docs/mcp-inspector.png)

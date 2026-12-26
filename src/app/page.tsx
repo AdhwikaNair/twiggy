@@ -2,11 +2,30 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
+import { Anton, Playfair_Display } from "next/font/google";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 
-const field = "w-full rounded-xl border border-gray-500/50 bg-transparent px-4 py-2 focus:border-orange-500 focus:outline-none";
-const button = "rounded-xl bg-orange-600 px-4 py-2 font-medium text-white hover:bg-orange-500 disabled:opacity-50";
-const chip = "rounded-full border border-gray-500/50 px-3 py-1 text-sm hover:border-orange-500 disabled:opacity-50";
+const display = Anton({ weight: "400", subsets: ["latin"] });
+const serif = Playfair_Display({ subsets: ["latin"] });
+
+const field = "w-full rounded-xl border-2 border-[#282c20] bg-white px-4 py-2 text-[#282c20] placeholder:text-[#282c20]/50 focus:outline-4 focus:outline-[#d8ff4f]";
+const button = "rounded-xl border-2 border-[#282c20] bg-[#d8ff4f] px-4 py-2 font-bold uppercase text-[#282c20] transition hover:-translate-y-0.5 hover:shadow-[3px_3px_0_#282c20] disabled:opacity-50";
+const chip = "rounded-full border-2 border-[#282c20] bg-white px-4 py-1.5 text-sm font-medium transition hover:-rotate-2 hover:bg-[#d8ff4f] disabled:opacity-50";
+const card = "rounded-2xl border-2 border-[#282c20] bg-white p-4 shadow-[4px_4px_0_#282c20]";
+const page = "bg-[#f4f4ee] text-[#282c20]";
+// Wavy contour lines, drawn inline so there is no image to load.
+const contours = {
+  backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='400' fill='none' stroke='%23282c20' stroke-opacity='0.1' stroke-width='1.5'%3E%3Cpath d='M0 60C100 0 200 140 320 80S500 20 600 60M0 160C120 90 210 250 340 180S520 110 600 160M0 280C90 220 230 360 360 290S520 230 600 280M0 370C150 310 250 430 390 370S540 340 600 370'/%3E%3C/svg%3E")`,
+};
+
+function Brand({ big = false }: { big?: boolean }) {
+  return (
+    <h1 className={`uppercase leading-[0.9] ${big ? "text-7xl" : "text-3xl"}`}>
+      <span className={display.className}>Twiggy </span>
+      <span className={serif.className}>Genie</span>
+    </h1>
+  );
+}
 
 const SUGGESTIONS = ["Something spicy under ₹300", "A light veg lunch in 40 minutes", "Dessert under ₹150, no nuts", "kuch teekha khana hai"];
 const TOOL_LABELS: Record<string, string> = {
@@ -56,8 +75,16 @@ function Auth({ onToken }: { onToken: (t: string) => void }) {
   }
 
   return (
-    <form onSubmit={submit} className="mx-auto mt-12 flex max-w-sm flex-col gap-3 p-4">
-      <h1 className="text-2xl font-bold">Twiggy Genie</h1>
+    <div style={contours} className={`${page} flex min-h-dvh flex-wrap items-center justify-center gap-12 p-6`}>
+    <div className="max-w-md">
+      <Brand big />
+      <p className={`${display.className} mt-6 text-4xl uppercase`}>Hungry? Just say it.</p>
+      <p className="mt-2 text-lg">Type it, speak it, Hinglish it. Genie finds food that fits your diet and always asks before ordering.</p>
+      <p className="mt-6 flex gap-4 text-6xl" aria-hidden>
+        <span className="-rotate-12">🍕</span><span className="rotate-6">🍜</span><span className="-rotate-6">🌶️</span><span className="rotate-12">🍩</span>
+      </p>
+    </div>
+    <form onSubmit={submit} className={`${card} flex w-full max-w-sm flex-col gap-3`}>
       <input name="email" type="email" placeholder="Email" required className={field} />
       <input name="password" type="password" placeholder="Password (8+ characters)" minLength={8} required className={field} />
       {signup && (
@@ -77,8 +104,9 @@ function Auth({ onToken }: { onToken: (t: string) => void }) {
       <button type="button" onClick={() => { setSignup(!signup); setError(""); }} className="text-sm underline">
         {signup ? "I have an account" : "Create an account"}
       </button>
-      {error && <p role="alert" className="text-red-500">{error}</p>}
+      {error && <p role="alert" className="text-red-700">{error}</p>}
     </form>
+    </div>
   );
 }
 
@@ -116,10 +144,10 @@ function Tracker({ orderId, token }: { orderId: string; token: string }) {
 
   const at = STAGES.indexOf(state);
   return (
-    <div className="mt-2 rounded-2xl border border-green-500/60 p-4" aria-live="polite">
+    <div className={`${card} mt-2`} aria-live="polite">
       <p className="font-semibold">{state === "CANCELLED" ? "Order cancelled" : "Live order status"}</p>
       {state !== "CANCELLED" && STAGES.map((s, i) => (
-        <p key={s} className={i <= at ? "text-green-500" : "text-gray-500"}>
+        <p key={s} className={i <= at ? "font-bold text-green-700" : "text-[#282c20]/60"}>
           {i < at ? "✓" : i === at ? "●" : "○"} {s.replaceAll("_", " ").toLowerCase()}
         </p>
       ))}
@@ -209,10 +237,11 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
   }
 
   return (
-    <main className="mx-auto flex h-dvh max-w-5xl flex-col gap-4 p-4 md:flex-row">
+    <div style={contours} className={page}>
+    <main className="mx-auto flex h-dvh max-w-6xl flex-col gap-4 p-4 md:flex-row">
       <section className="flex min-h-0 flex-1 flex-col">
         <header className="flex justify-between pb-2">
-          <h1 className="text-xl font-bold">Twiggy Genie</h1>
+          <Brand />
           <div className="flex gap-3">
             <button onClick={() => { setSpeak(!speak); speechSynthesis.cancel(); }} className="text-sm underline">
               Voice replies: {speak ? "on" : "off"}
@@ -223,12 +252,15 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
         <div className="flex-1 space-y-4 overflow-y-auto pr-1">
           {!messages.length && (
             <div className="mt-10 text-center">
-              <p className="text-4xl">🍛</p>
-              <p className="mt-2 text-lg font-semibold">What would you like to eat?</p>
-              <p className="text-sm text-gray-500">Type or speak. I always check with you before ordering.</p>
+              <p className="flex justify-center gap-4 text-5xl" aria-hidden>
+                <span className="-rotate-12">🍔</span><span className="rotate-6">🍛</span><span className="-rotate-6">🍨</span>
+              </p>
+              <p className={`${display.className} mt-4 text-5xl uppercase leading-none sm:text-6xl`}>What are we</p>
+              <p className={`${serif.className} text-5xl uppercase sm:text-6xl`}>craving?</p>
+              <p className="mt-2">Type or speak. I always check with you before ordering.</p>
               <div className="mt-4 flex flex-wrap justify-center gap-2">
                 {usual && (
-                  <button onClick={() => ask("Order my usual")} className={`${chip} border-orange-500`}>
+                  <button onClick={() => ask("Order my usual")} className={`${chip} !bg-[#d8ff4f]`}>
                     ⭐ Your usual: {usual.name} from {usual.restaurant_name} (₹{usual.price})
                   </button>
                 )}
@@ -241,7 +273,7 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
               {m.parts.map((p, i) => {
                 if (p.type === "text" && p.text) {
                   return (
-                    <p key={i} className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2 ${m.role === "user" ? "bg-orange-600 text-white" : "bg-gray-500/15"}`}>
+                    <p key={i} className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2 ${m.role === "user" ? "bg-[#282c20] text-[#f4f4ee]" : "border-2 border-[#282c20] bg-white"}`}>
                       {p.text.replaceAll("**", "")}
                     </p>
                   );
@@ -251,7 +283,7 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
                 const latest = index === messages.length - 1;
                 return (
                   <div key={i} className="w-full max-w-md">
-                    <details className="text-xs text-gray-500">
+                    <details className="text-xs text-[#282c20]/60">
                       <summary className="cursor-pointer">
                         {p.state === "output-available" ? "✓" : p.state === "output-error" ? "✕" : "…"} {TOOL_LABELS[p.toolName] ?? p.toolName}
                       </summary>
@@ -262,14 +294,14 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
                       return id ? <Tracker orderId={id} token={token} /> : null;
                     })()}
                     {preview && (
-                      <div className="mt-2 rounded-2xl border border-orange-500/60 p-4">
+                      <div className={`${card} mt-2`}>
                         <p className="font-semibold">Order preview · {preview.restaurant_name}</p>
                         {preview.items.map((item) => (
                           <p key={item.dish_id} className="flex justify-between gap-2"><span>{item.quantity} × {item.name}</span><span>₹{item.line_total}</span></p>
                         ))}
-                        <p className="mt-2 flex justify-between border-t border-gray-500/40 pt-2 font-bold"><span>Total</span><span>₹{preview.total}</span></p>
-                        <p className="text-sm text-gray-500">About {preview.eta_minutes} min · {preview.address}</p>
-                        {preview.warnings.map((w) => <p key={w} className="text-sm text-amber-500">{w}</p>)}
+                        <p className="mt-2 flex justify-between border-t border-[#282c20]/30 pt-2 font-bold"><span>Total</span><span>₹{preview.total}</span></p>
+                        <p className="text-sm text-[#282c20]/60">About {preview.eta_minutes} min · {preview.address}</p>
+                        {preview.warnings.map((w) => <p key={w} className="text-sm text-amber-700">{w}</p>)}
                         {latest && (
                           <div className="mt-3 flex gap-2">
                             <button onClick={() => ask("Yes, place it")} disabled={busy} className={button}>Yes, order</button>
@@ -283,8 +315,8 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
               })}
             </div>
           ))}
-          {status === "submitted" && <p className="animate-pulse text-gray-500">Genie is thinking…</p>}
-          {error && <p role="alert" className="text-red-500">{error.message}</p>}
+          {status === "submitted" && <p className="animate-pulse text-[#282c20]/60">Genie is thinking…</p>}
+          {error && <p role="alert" className="text-red-700">{error.message}</p>}
           <div ref={end} />
         </div>
         <form onSubmit={send} className="flex gap-2 pt-2">
@@ -301,20 +333,21 @@ function Chat({ token, logout }: { token: string; logout: () => void }) {
           <button disabled={busy} className={button}>Send</button>
         </form>
       </section>
-      <aside className="max-h-48 overflow-y-auto rounded-2xl border border-gray-500/50 p-4 md:max-h-none md:w-72">
-        <h2 className="font-bold">🛒 Your cart</h2>
-        {!cart?.items.length ? <p className="text-sm text-gray-500">Nothing here yet. Ask Genie for a dish.</p> : (
+      <aside className={`${card} max-h-48 overflow-y-auto md:max-h-none md:w-80`}>
+        <h2 className={`${display.className} -rotate-1 rounded-lg bg-[#d8ff4f] px-3 py-1 text-2xl uppercase`}>🛒 Your cart</h2>
+        {!cart?.items.length ? <p className="text-sm text-[#282c20]/60">Nothing here yet. Ask Genie for a dish.</p> : (
           <>
-            <p className="text-sm text-gray-500">{cart.restaurant_name}</p>
+            <p className="text-sm text-[#282c20]/60">{cart.restaurant_name}</p>
             {cart.items.map((i) => (
               <p key={i.dish_id} className="flex justify-between gap-2"><span>{i.quantity} × {i.name}</span><span>₹{i.line_total}</span></p>
             ))}
             <p className="mt-2 flex justify-between border-t pt-2 font-bold"><span>Total</span><span>₹{cart.total}</span></p>
-            {cart.warnings.map((w) => <p key={w} className="text-sm text-amber-500">{w}</p>)}
+            {cart.warnings.map((w) => <p key={w} className="text-sm text-amber-700">{w}</p>)}
             <button onClick={() => ask("Preview my order")} disabled={busy} className={`${button} mt-3 w-full`}>Review order</button>
           </>
         )}
       </aside>
     </main>
+    </div>
   );
 }
